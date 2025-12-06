@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Neon Symphony | Holographic Piano Sequencer</title>
+    <title>Neon Symphony Pro | Interactive Sequencer</title>
     
     <script type="importmap">
         {
@@ -18,20 +18,22 @@
 
     <style>
         :root {
-            --bg-color: #050505;
-            --glass-bg: rgba(20, 20, 30, 0.6);
-            --glass-border: rgba(255, 255, 255, 0.1);
+            --bg-color: #020202;
+            --glass-bg: rgba(20, 20, 30, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.15);
             --primary: #00f3ff;
             --secondary: #bc13fe;
             --accent: #ffe600;
             --text: #ffffff;
-            --note-bg: rgba(0, 243, 255, 0.6);
+            --note-bg: rgba(0, 243, 255, 0.5);
+            --note-selected: #fff;
             --note-border: #00f3ff;
             --playhead: #ff0055;
             --white-key: #e0e0e0;
             --black-key: #1a1a1a;
-            --cell-grid: rgba(255,255,255,0.05);
-            --cell-beat: rgba(255,255,255,0.15);
+            --cell-grid: rgba(255,255,255,0.03);
+            --cell-beat: rgba(255,255,255,0.1);
+            --cell-bar: rgba(255,255,255,0.25);
         }
 
         * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
@@ -60,21 +62,25 @@
             transition: opacity 0.5s;
         }
         .spinner {
-            width: 50px; height: 50px;
-            border: 3px solid rgba(255,255,255,0.3);
+            width: 60px; height: 60px;
+            border: 4px solid rgba(255,255,255,0.1);
             border-radius: 50%;
-            border-top-color: var(--primary);
-            animation: spin 1s ease-in-out infinite;
+            border-top-color: var(--secondary);
+            border-left-color: var(--primary);
+            animation: spin 0.8s ease-in-out infinite;
+            filter: drop-shadow(0 0 10px var(--primary));
         }
         @keyframes spin { to { transform: rotate(360deg); } }
-        #loading-text { margin-top: 20px; font-size: 14px; letter-spacing: 2px; color: var(--primary); text-transform: uppercase; }
+        #loading-text { margin-top: 25px; font-size: 16px; letter-spacing: 3px; color: #fff; text-transform: uppercase; font-weight: bold; }
+        #start-prompt { margin-top: 10px; font-size: 12px; color: #888; display: none; }
 
         /* --- VISUALIZER --- */
         #visualizer-container {
             width: 100%;
-            height: 40vh;
+            height: 45vh; /* Taller as requested */
             position: relative;
             z-index: 1;
+            background: radial-gradient(circle at center, #111 0%, #000 100%);
         }
         canvas { display: block; }
 
@@ -82,19 +88,19 @@
         #controls {
             height: 60px;
             background: var(--glass-bg);
-            backdrop-filter: blur(10px);
+            backdrop-filter: blur(15px);
             border-top: 1px solid var(--glass-border);
             border-bottom: 1px solid var(--glass-border);
             display: flex;
             align-items: center;
             padding: 0 20px;
             gap: 15px;
-            z-index: 10;
-            overflow-x: auto;
+            z-index: 20;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5);
         }
         
         button {
-            background: rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05);
             border: 1px solid var(--glass-border);
             color: white;
             padding: 8px 16px;
@@ -105,20 +111,24 @@
             letter-spacing: 1px;
             transition: all 0.2s;
             white-space: nowrap;
+            font-weight: 600;
         }
-        button:hover { background: var(--primary); color: #000; box-shadow: 0 0 15px var(--primary); }
-        button.active { background: var(--secondary); border-color: var(--secondary); }
-        button.danger:hover { background: var(--playhead); box-shadow: 0 0 15px var(--playhead); }
+        button:hover { background: var(--primary); color: #000; box-shadow: 0 0 15px var(--primary); border-color: var(--primary); }
+        button:active { transform: scale(0.95); }
+        button.active { background: var(--secondary); border-color: var(--secondary); box-shadow: 0 0 10px var(--secondary); }
+        button.danger:hover { background: var(--playhead); box-shadow: 0 0 15px var(--playhead); border-color: var(--playhead); }
 
-        .control-group { display: flex; align-items: center; gap: 8px; border-right: 1px solid var(--glass-border); padding-right: 15px; }
+        .control-group { display: flex; align-items: center; gap: 10px; border-right: 1px solid var(--glass-border); padding-right: 15px; }
         .control-group:last-child { border: none; }
         
-        label { font-size: 10px; color: #888; text-transform: uppercase; }
-        input[type=range] { width: 80px; accent-color: var(--primary); }
+        label { font-size: 10px; color: #aaa; text-transform: uppercase; font-weight: bold; }
+        input[type=range] { width: 80px; accent-color: var(--primary); cursor: pointer; }
         
         select {
-            background: #000; color: white; border: 1px solid #333; padding: 5px; border-radius: 4px;
+            background: #111; color: white; border: 1px solid #444; padding: 6px; border-radius: 4px; outline: none;
+            cursor: pointer;
         }
+        select:hover { border-color: var(--primary); }
 
         /* --- SEQUENCER --- */
         #sequencer-area {
@@ -126,39 +136,34 @@
             position: relative;
             overflow: hidden;
             display: flex;
-            background: #0a0a0a;
+            background: #080808;
         }
 
-        /* Piano Keys (Left Fixed) */
+        /* Piano Keys */
         #piano-keys {
-            width: 60px;
+            width: 70px;
             height: 100%;
-            overflow: hidden; /* Scrolled by JS sync */
+            overflow: hidden; 
             background: #000;
-            border-right: 1px solid #333;
+            border-right: 2px solid #222;
             position: relative;
-            z-index: 5;
+            z-index: 10;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.5);
         }
         .key {
-            position: absolute;
-            left: 0;
-            width: 100%;
-            border-bottom: 1px solid #555;
+            position: absolute; left: 0; width: 100%;
+            border-bottom: 1px solid #666;
             box-sizing: border-box;
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            padding-right: 5px;
-            font-size: 10px;
-            color: #555;
-            cursor: pointer;
+            display: flex; align-items: center; justify-content: flex-end;
+            padding-right: 6px; font-size: 10px; color: #555;
+            cursor: pointer; font-weight: bold;
         }
-        .key.white { background: var(--white-key); height: 20px; color: #333; z-index: 1; }
-        .key.black { background: var(--black-key); height: 12px; width: 60%; z-index: 2; border: 1px solid #333; border-left: none; }
-        .key.active { background: var(--primary); transition: 0s; }
-        .key.black.active { background: var(--primary); }
+        .key.white { background: var(--white-key); height: 20px; color: #333; z-index: 1; border-radius: 0 3px 3px 0; }
+        .key.black { background: var(--black-key); height: 12px; width: 65%; z-index: 2; border: 1px solid #444; border-left: none; border-radius: 0 2px 2px 0; }
+        .key.active { background: var(--primary); transition: 0s; color: #000; box-shadow: 0 0 10px var(--primary); }
+        .key.black.active { background: var(--primary); border-color: #fff; }
 
-        /* Grid (Right Scrollable) */
+        /* Grid */
         #grid-container {
             flex: 1;
             height: 100%;
@@ -167,80 +172,87 @@
             background-image: 
                 linear-gradient(var(--cell-grid) 1px, transparent 1px),
                 linear-gradient(90deg, var(--cell-grid) 1px, transparent 1px);
-            background-size: 40px 20px; /* 16th note width, key height */
+            background-size: 40px 20px;
+            cursor: crosshair;
         }
 
-        /* Specific beat markers */
-        .beat-marker {
-            position: absolute;
-            top: 0; bottom: 0;
-            border-left: 1px solid var(--cell-beat);
-            pointer-events: none;
-        }
-        .bar-marker {
-            position: absolute;
-            top: 0; bottom: 0;
-            border-left: 1px solid rgba(255,255,255,0.3);
-            pointer-events: none;
+        /* Markers */
+        .beat-marker { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--cell-beat); pointer-events: none; }
+        .bar-marker { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--cell-bar); pointer-events: none; }
+        
+        /* Bar Numbers */
+        .bar-number {
+            position: absolute; top: 0; font-size: 10px; color: #666; padding: 2px 5px; pointer-events: none;
         }
 
-        /* Notes on Grid */
+        /* Notes */
         .note {
             position: absolute;
-            height: 20px; /* Match white key height approx, adjusted later */
+            height: 19px; /* slightly less than 20 to see grid */
             background: var(--note-bg);
             border: 1px solid var(--note-border);
-            border-radius: 2px;
+            border-radius: 3px;
             box-shadow: 0 0 5px var(--note-bg);
             cursor: grab;
-            z-index: 3;
+            z-index: 5;
             overflow: hidden;
+            transition: background-color 0.1s, transform 0.1s;
         }
-        .note:hover { opacity: 0.9; }
-        .note.playing { background: #fff; box-shadow: 0 0 15px #fff; }
+        .note:hover { opacity: 1; border-color: #fff; z-index: 6; }
+        .note.selected {
+            background: var(--note-selected);
+            border-color: #fff;
+            box-shadow: 0 0 10px #fff, 0 0 20px var(--primary);
+            z-index: 7;
+        }
+        .note.playing { 
+            background: #fff; 
+            box-shadow: 0 0 20px #fff, 0 0 40px var(--secondary); 
+            transform: scale(1.05);
+            z-index: 10;
+        }
         .note-resize {
             position: absolute; right: 0; top: 0; bottom: 0; width: 10px;
-            cursor: e-resize; background: rgba(0,0,0,0.2);
+            cursor: e-resize; background: rgba(0,0,0,0.1);
         }
+        .note-resize:hover { background: rgba(255,255,255,0.4); }
 
         /* Playhead */
         #playhead {
             position: absolute;
             top: 0; bottom: 0; left: 0; width: 2px;
             background: var(--playhead);
-            box-shadow: 0 0 10px var(--playhead);
-            z-index: 10;
+            box-shadow: 0 0 15px var(--playhead);
+            z-index: 20;
             pointer-events: none;
             transition: transform 0.05s linear;
         }
+        #playhead::after {
+            content: '▼'; color: var(--playhead); position: absolute; top: -10px; left: -5px; font-size: 10px;
+        }
 
         /* Scrollbars */
-        ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-track { background: #000; }
-        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-corner { background: #000; }
+        ::-webkit-scrollbar-track { background: #050505; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 5px; border: 2px solid #050505; }
         ::-webkit-scrollbar-thumb:hover { background: #555; }
 
-        /* Tooltip */
-        #tooltip {
-            position: absolute; pointer-events: none; 
-            background: rgba(0,0,0,0.8); padding: 4px 8px; 
-            border-radius: 4px; font-size: 10px; opacity: 0; transition: opacity 0.2s;
-            z-index: 100; border: 1px solid #444;
-        }
     </style>
 </head>
 <body>
 
     <div id="loader">
         <div class="spinner"></div>
-        <div id="loading-text">Loading Piano Samples...</div>
+        <div id="loading-text">Loading Orchestra...</div>
+        <div id="start-prompt">Click anywhere to Initialize Audio</div>
     </div>
 
     <div id="visualizer-container"></div>
 
     <div id="controls">
         <div class="control-group">
-            <button id="btn-play">▶ Play</button>
+            <button id="btn-play" title="Space Bar">▶ Play</button>
             <button id="btn-stop">⏹ Stop</button>
             <button id="btn-loop" class="active">🔁 Loop</button>
         </div>
@@ -252,20 +264,18 @@
 
         <div class="control-group">
             <label>Vol</label>
-            <input type="range" id="vol-slider" min="-30" max="0" value="-6">
+            <input type="range" id="vol-slider" min="-30" max="0" value="-5">
         </div>
 
         <div class="control-group">
             <select id="song-select">
-                <option value="" disabled selected>Select Song...</option>
-                <option value="tetris">Tetris Theme</option>
+                <option value="" disabled selected>Load Demo Song...</option>
+                <option value="tetris">Tetris Theme A</option>
                 <option value="mario">Super Mario Bros</option>
-                <option value="simpsons">The Simpsons</option>
-                <option value="gravity">Gravity Falls</option>
                 <option value="zelda">Zelda's Lullaby</option>
+                <option value="gravity">Gravity Falls</option>
                 <option value="imperial">Imperial March</option>
-                <option value="hedwig">Hedwig's Theme</option>
-                <option value="pinkpanther">Pink Panther</option>
+                <option value="entchen">Alle meine Entchen</option>
             </select>
         </div>
 
@@ -283,376 +293,644 @@
         </div>
     </div>
     
-    <div id="tooltip"></div>
-
     <script type="module">
         import * as THREE from 'three';
         import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
         import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
         import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-        // --- CONSTANTS & CONFIG ---
-        const CELL_WIDTH = 40; // Pixels per 16th note
-        const ROW_HEIGHT = 14; // Pixels per semitone
-        const NUM_COLS = 128; // 8 bars
+        // --- CONSTANTS ---
+        const CELL_WIDTH = 40; // 16th note width
+        const ROW_HEIGHT = 20; // Semitone height
+        const NUM_COLS = 128;  // 8 bars of 16ths
         const TOTAL_WIDTH = NUM_COLS * CELL_WIDTH;
-        const MIN_NOTE = 36; // C2
-        const MAX_NOTE = 96; // C7
+        const MIN_NOTE = 21;   // A0 (Standard Piano Bottom)
+        const MAX_NOTE = 108;  // C8 (Standard Piano Top)
         const TOTAL_KEYS = MAX_NOTE - MIN_NOTE + 1;
         const TOTAL_HEIGHT = TOTAL_KEYS * ROW_HEIGHT;
         
         // --- STATE ---
-        let notes = []; // { id, midi, start (16ths), duration (16ths) }
+        let notes = []; // { id, midi, start, duration }
+        let selectedNoteIds = new Set();
         let isPlaying = false;
         let noteCounter = 0;
-        let audioContextStarted = false;
+        let audioContextReady = false;
+        
+        // Drag State
+        let dragStart = null; // { x, y }
+        let dragInitialNotes = new Map(); // Store initial state of dragged notes
+        let isDragging = false;
+        let isCopyMode = false;
 
-        // --- DOM ELEMENTS ---
+        // --- DOM ---
         const gridContent = document.getElementById('grid-content');
+        const gridContainer = document.getElementById('grid-container');
         const pianoKeysContainer = document.getElementById('piano-keys');
         const playhead = document.getElementById('playhead');
-        const gridContainer = document.getElementById('grid-container');
         const loader = document.getElementById('loader');
-        const loadingText = document.getElementById('loading-text');
 
-        // --- AUDIO ENGINE (Tone.js) ---
+        // --- AUDIO ENGINE ---
         let sampler;
         let reverb;
-        
-        async function initAudio() {
-            reverb = new Tone.Reverb(2).toDestination();
-            reverb.wet.value = 0.2;
+        let limiter;
 
+        async function initAudio() {
+            // Master Limiter to prevent clipping with polyphony
+            limiter = new Tone.Limiter(-1).toDestination();
+            reverb = new Tone.Reverb(2.5).connect(limiter);
+            reverb.wet.value = 0.25;
+
+            // Load comprehensive samples for full keyboard coverage
+            // Using a high quality Salamander Grand Piano soundfont
             sampler = new Tone.Sampler({
                 urls: {
-                    "C2": "C2.mp3", "E2": "E2.mp3", "G2": "G2.mp3",
-                    "C3": "C3.mp3", "E3": "E3.mp3", "G3": "G3.mp3",
-                    "C4": "C4.mp3", "E4": "E4.mp3", "G4": "G4.mp3",
-                    "C5": "C5.mp3", "E5": "E5.mp3", "G5": "G5.mp3",
-                    "C6": "C6.mp3", "E6": "E6.mp3", "G6": "G6.mp3",
+                    "A0": "A0.mp3", "C1": "C1.mp3", "D#1": "Ds1.mp3", "F#1": "Fs1.mp3", "A1": "A1.mp3",
+                    "C2": "C2.mp3", "D#2": "Ds2.mp3", "F#2": "Fs2.mp3", "A2": "A2.mp3",
+                    "C3": "C3.mp3", "D#3": "Ds3.mp3", "F#3": "Fs3.mp3", "A3": "A3.mp3",
+                    "C4": "C4.mp3", "D#4": "Ds4.mp3", "F#4": "Fs4.mp3", "A4": "A4.mp3",
+                    "C5": "C5.mp3", "D#5": "Ds5.mp3", "F#5": "Fs5.mp3", "A5": "A5.mp3",
+                    "C6": "C6.mp3", "D#6": "Ds6.mp3", "F#6": "Fs6.mp3", "A6": "A6.mp3",
+                    "C7": "C7.mp3", "D#7": "Ds7.mp3", "F#7": "Fs7.mp3", "A7": "A7.mp3",
+                    "C8": "C8.mp3"
                 },
                 release: 1,
-                baseUrl: "https://tonejs.github.io/audio/salamander/"
+                baseUrl: "https://tonejs.github.io/audio/salamander/",
+                onload: () => {
+                    document.getElementById('loading-text').innerText = "Ready - Click to Start";
+                    document.getElementById('start-prompt').style.display = 'block';
+                }
             }).connect(reverb);
 
-            await Tone.loaded();
+            Tone.Transport.bpm.value = 120;
+            Tone.Transport.scheduleRepeat(sequencerLoop, "16n");
+        }
+
+        // --- INITIALIZATION HANDLER ---
+        async function startApp() {
+            if(audioContextReady) return;
+            await Tone.start();
+            audioContextReady = true;
             loader.style.opacity = 0;
             setTimeout(() => loader.style.display = 'none', 500);
             
-            // Transport Setup
-            Tone.Transport.bpm.value = 120;
-            Tone.Transport.scheduleRepeat(repeat, "16n");
+            // Scroll to middle C (midi 60)
+            const middleCPos = (MAX_NOTE - 60) * ROW_HEIGHT;
+            gridContainer.scrollTop = middleCPos - gridContainer.clientHeight / 2;
         }
-
-        // --- SEQUENCER LOGIC ---
         
-        function midiToPitch(midi) {
-            return Tone.Frequency(midi, "midi").toNote();
-        }
+        window.addEventListener('mousedown', startApp, { once: true });
 
+        // --- BUILD UI ---
         function createGrid() {
-            // Set dimensions
             gridContent.style.height = `${TOTAL_HEIGHT}px`;
             gridContent.style.width = `${TOTAL_WIDTH}px`;
 
-            // Draw Background Lines (CSS Gradient used, adding Markers)
-            for(let i=0; i<NUM_COLS; i+=4) {
-                const marker = document.createElement('div');
-                marker.className = (i % 16 === 0) ? 'bar-marker' : 'beat-marker';
-                marker.style.left = `${i * CELL_WIDTH}px`;
-                gridContent.appendChild(marker);
+            // Draw Background Lines & Markers
+            for(let i=0; i<NUM_COLS; i++) {
+                if (i % 4 === 0) {
+                    const marker = document.createElement('div');
+                    marker.className = (i % 16 === 0) ? 'bar-marker' : 'beat-marker';
+                    marker.style.left = `${i * CELL_WIDTH}px`;
+                    gridContent.appendChild(marker);
+                    
+                    if(i % 16 === 0) {
+                        const num = document.createElement('div');
+                        num.className = 'bar-number';
+                        num.innerText = (i/16) + 1;
+                        num.style.left = `${i * CELL_WIDTH + 5}px`;
+                        gridContent.appendChild(num);
+                    }
+                }
             }
 
-            // Generate Piano Keys
+            // Piano Keys
             for(let i = MAX_NOTE; i >= MIN_NOTE; i--) {
-                const pitch = midiToPitch(i);
+                const pitch = Tone.Frequency(i, "midi").toNote();
                 const isBlack = pitch.includes("#");
                 
                 const key = document.createElement('div');
                 key.className = `key ${isBlack ? 'black' : 'white'}`;
                 key.dataset.midi = i;
-                key.textContent = i % 12 === 0 ? pitch : ''; // Show C marks
-                
-                // Position logic
-                // Simple stack for keys container
+                key.textContent = i % 12 === 0 ? pitch : ''; 
                 key.style.top = `${(MAX_NOTE - i) * ROW_HEIGHT}px`;
-                if(isBlack) key.style.height = `${ROW_HEIGHT}px`; // Visual adjustment
                 
-                key.addEventListener('mousedown', () => playPreview(i));
+                // Fine tune black key height
+                if(isBlack) key.style.height = `${ROW_HEIGHT}px`;
+                
+                key.addEventListener('mousedown', () => playNotePreview(i));
                 pianoKeysContainer.appendChild(key);
             }
         }
 
-        // --- NOTE INTERACTION ---
+        // --- CORE LOGIC ---
 
-        function addNoteToDOM(noteData) {
-            const el = document.createElement('div');
-            el.className = 'note';
-            el.id = `note-${noteData.id}`;
-            el.style.left = `${noteData.start * CELL_WIDTH}px`;
-            el.style.top = `${(MAX_NOTE - noteData.midi) * ROW_HEIGHT}px`;
-            el.style.width = `${noteData.duration * CELL_WIDTH - 1}px`; // -1 for gap
-            el.style.height = `${ROW_HEIGHT - 1}px`;
-            
-            // Resize Handle
-            const handle = document.createElement('div');
-            handle.className = 'note-resize';
-            el.appendChild(handle);
+        function midiToY(midi) { return (MAX_NOTE - midi) * ROW_HEIGHT; }
+        function yToMidi(y) { return MAX_NOTE - Math.floor(y / ROW_HEIGHT); }
+        function timeToX(time) { return time * CELL_WIDTH; }
+        function xToTime(x) { return Math.floor(x / CELL_WIDTH); }
 
-            // Events
-            el.addEventListener('mousedown', (e) => {
-                e.stopPropagation(); // Prevent grid click
-                if(e.target === handle) {
-                    initResize(e, noteData, el);
-                } else if(e.button === 2) {
-                    // Right click remove
-                    e.preventDefault();
-                    removeNote(noteData.id);
-                } else {
-                    // Left click could be drag move (simplified: just plays sound)
-                    playPreview(noteData.midi);
-                }
-            });
-
-            gridContent.appendChild(el);
-        }
-
-        function removeNote(id) {
-            const idx = notes.findIndex(n => n.id === id);
-            if(idx > -1) {
-                notes.splice(idx, 1);
-                const el = document.getElementById(`note-${id}`);
-                if(el) el.remove();
+        function renderNote(note) {
+            let el = document.getElementById(`note-${note.id}`);
+            if(!el) {
+                el = document.createElement('div');
+                el.className = 'note';
+                el.id = `note-${note.id}`;
+                el.dataset.id = note.id;
+                
+                // Resize Handle
+                const handle = document.createElement('div');
+                handle.className = 'note-resize';
+                el.appendChild(handle);
+                
+                gridContent.appendChild(el);
             }
-        }
 
-        function clearAll() {
-            notes = [];
-            document.querySelectorAll('.note').forEach(n => n.remove());
-        }
-
-        // Grid Click (Create Note)
-        gridContent.addEventListener('mousedown', (e) => {
-            if(e.target !== gridContent && !e.target.classList.contains('beat-marker') && !e.target.classList.contains('bar-marker')) return;
+            // Apply Geometry
+            el.style.left = `${timeToX(note.start)}px`;
+            el.style.top = `${midiToY(note.midi)}px`;
+            el.style.width = `${note.duration * CELL_WIDTH - 1}px`;
             
+            // Selection State
+            if(selectedNoteIds.has(note.id)) el.classList.add('selected');
+            else el.classList.remove('selected');
+        }
+
+        function playNotePreview(midi) {
+            if(!audioContextReady) return;
+            const pitch = Tone.Frequency(midi, "midi").toNote();
+            sampler.triggerAttackRelease(pitch, "8n");
+            highlightKey(midi);
+            visualizeNote(midi, 1.0);
+        }
+
+        // --- INTERACTION HANDLERS ---
+
+        gridContent.addEventListener('mousedown', (e) => {
+            if(e.button !== 0) return; // Only left click
+
+            const target = e.target;
+            const isNote = target.classList.contains('note');
+            const isResize = target.classList.contains('note-resize');
+            
+            // COORDS
             const rect = gridContent.getBoundingClientRect();
-            const x = e.clientX - rect.left + gridContainer.scrollLeft;
-            const y = e.clientY - rect.top; // Relative to grid content
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // 1. RESIZE LOGIC
+            if(isResize) {
+                const noteEl = target.parentElement;
+                const noteId = parseInt(noteEl.dataset.id);
+                const note = notes.find(n => n.id === noteId);
+                initResize(e, note, noteEl);
+                return;
+            }
 
-            const col = Math.floor(x / CELL_WIDTH);
-            const rowPixel = y; 
-            const midi = MAX_NOTE - Math.floor(rowPixel / ROW_HEIGHT);
+            // 2. NOTE SELECTION / DRAG LOGIC
+            if(isNote) {
+                const noteId = parseInt(target.dataset.id);
+                
+                // Handle Multi-Select (Shift)
+                if(e.shiftKey) {
+                    if(selectedNoteIds.has(noteId)) selectedNoteIds.delete(noteId);
+                    else selectedNoteIds.add(noteId);
+                    renderAll();
+                } else if (!selectedNoteIds.has(noteId)) {
+                    // Clicked unselected note without shift -> clear others, select this
+                    selectedNoteIds.clear();
+                    selectedNoteIds.add(noteId);
+                    renderAll();
+                }
+                
+                // CMD/ALT Check for Copy
+                isCopyMode = (e.metaKey || e.altKey); // Mac Cmd or Windows Alt
+                
+                initDrag(e, x, y);
+                playNotePreview(notes.find(n => n.id === noteId).midi);
+                return;
+            }
 
-            if(midi < MIN_NOTE || midi > MAX_NOTE) return;
+            // 3. CREATE NOTE (Background Click)
+            // If clicking empty space, clear selection unless shift
+            if(!e.shiftKey) {
+                selectedNoteIds.clear();
+                renderAll();
+            }
+
+            const gridTime = xToTime(x);
+            const gridMidi = yToMidi(y);
+
+            if(gridMidi < MIN_NOTE || gridMidi > MAX_NOTE) return;
 
             const newNote = {
                 id: ++noteCounter,
-                midi: midi,
-                start: col,
-                duration: 4 // Default 1 beat
+                midi: gridMidi,
+                start: gridTime,
+                duration: 4
             };
-
+            
             notes.push(newNote);
-            addNoteToDOM(newNote);
-            playPreview(midi);
+            selectedNoteIds.add(newNote.id); // Auto select new note
+            renderNote(newNote);
+            playNotePreview(newNote.midi);
+
+            // Immediately start dragging the new note if user holds mouse
+            initDrag(e, x, y);
         });
 
-        // Resize Logic
-        function initResize(e, noteData, el) {
-            const startX = e.clientX;
-            const startWidth = noteData.duration * CELL_WIDTH;
+        // Right Click to Delete
+        gridContent.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            if(e.target.classList.contains('note') || e.target.parentElement.classList.contains('note')) {
+                const el = e.target.classList.contains('note') ? e.target : e.target.parentElement;
+                const id = parseInt(el.dataset.id);
+                deleteNote(id);
+            }
+        });
+
+        function deleteNote(id) {
+            notes = notes.filter(n => n.id !== id);
+            selectedNoteIds.delete(id);
+            const el = document.getElementById(`note-${id}`);
+            if(el) el.remove();
+        }
+
+        // --- DRAG IMPLEMENTATION ---
+
+        function initDrag(e, startX, startY) {
+            isDragging = false; // Will set to true on first move
+            dragStart = { x: startX, y: startY };
+            dragInitialNotes.clear();
+
+            // Store snapshot of all selected notes
+            selectedNoteIds.forEach(id => {
+                const n = notes.find(note => note.id === id);
+                if(n) dragInitialNotes.set(id, { ...n });
+            });
+
+            // If Copy Mode, we need to clone the notes in data IMMEDIATELY visually? 
+            // Better approach: On drag end or drag start processing.
+            // Let's do it: If dragging starts and Copy Mode is active, duplicate notes now.
             
-            function onMove(moveEvent) {
-                const diff = moveEvent.clientX - startX;
-                let newPixelWidth = startWidth + diff;
-                // Snap to grid
-                const snapWidth = Math.max(CELL_WIDTH, Math.round(newPixelWidth / CELL_WIDTH) * CELL_WIDTH);
+            window.addEventListener('mousemove', handleDrag);
+            window.addEventListener('mouseup', endDrag);
+        }
+
+        function handleDrag(e) {
+            const rect = gridContent.getBoundingClientRect();
+            const currentX = e.clientX - rect.left;
+            const currentY = e.clientY - rect.top;
+
+            // Threshold to start dragging
+            if(!isDragging && (Math.abs(currentX - dragStart.x) > 5 || Math.abs(currentY - dragStart.y) > 5)) {
+                isDragging = true;
                 
-                el.style.width = `${snapWidth - 1}px`;
-                noteData.duration = snapWidth / CELL_WIDTH;
+                // If Copy Mode, Duplicate the selected notes immediately before moving them
+                if(isCopyMode) {
+                    const newIds = new Set();
+                    dragInitialNotes.forEach((initialData, oldId) => {
+                        const newNote = { ...initialData, id: ++noteCounter };
+                        notes.push(newNote);
+                        newIds.add(newNote.id);
+                        // Update the map so we are moving the NEW notes
+                        dragInitialNotes.set(newNote.id, { ...initialData }); 
+                        // Clean up old mapping
+                        dragInitialNotes.delete(oldId);
+                    });
+                    // Deselect old, Select new
+                    selectedNoteIds = newIds;
+                    renderAll(); // Creates DOM elements
+                    isCopyMode = false; // Consumed
+                }
+            }
+
+            if(!isDragging) return;
+
+            const deltaXPixel = currentX - dragStart.x;
+            const deltaYPixel = currentY - dragStart.y;
+
+            // Calculate grid snaps
+            const deltaCols = Math.round(deltaXPixel / CELL_WIDTH);
+            const deltaSemitones = -Math.round(deltaYPixel / ROW_HEIGHT); // Up is positive midi
+
+            // Update Selected Notes
+            dragInitialNotes.forEach((initial, id) => {
+                const note = notes.find(n => n.id === id);
+                if(note) {
+                    // Clamp Midi
+                    let newMidi = initial.midi + deltaSemitones;
+                    newMidi = Math.max(MIN_NOTE, Math.min(MAX_NOTE, newMidi));
+                    
+                    // Clamp Time
+                    let newStart = initial.start + deltaCols;
+                    newStart = Math.max(0, Math.min(NUM_COLS - 1, newStart));
+
+                    note.midi = newMidi;
+                    note.start = newStart;
+                    renderNote(note);
+                }
+            });
+        }
+
+        function endDrag() {
+            window.removeEventListener('mousemove', handleDrag);
+            window.removeEventListener('mouseup', endDrag);
+            dragStart = null;
+            isDragging = false;
+        }
+
+        function initResize(e, note, el) {
+            e.stopPropagation();
+            const startX = e.clientX;
+            const startDur = note.duration;
+
+            function onMove(ev) {
+                const diff = ev.clientX - startX;
+                const gridDiff = Math.round(diff / CELL_WIDTH);
+                let newDur = startDur + gridDiff;
+                if(newDur < 1) newDur = 1;
+                
+                note.duration = newDur;
+                el.style.width = `${newDur * CELL_WIDTH - 1}px`;
             }
 
             function onUp() {
                 window.removeEventListener('mousemove', onMove);
                 window.removeEventListener('mouseup', onUp);
             }
-
             window.addEventListener('mousemove', onMove);
             window.addEventListener('mouseup', onUp);
         }
 
-        // --- PLAYBACK ENGINE ---
-        
-        function playPreview(midi) {
-            if(!sampler) return;
-            ensureAudio();
-            const pitch = midiToPitch(midi);
-            sampler.triggerAttackRelease(pitch, "8n");
-            highlightKey(midi);
-            triggerVisualizer(pitch, 1.0);
+        function renderAll() {
+            // Efficient DOM sync could be better, but for <500 notes this is fine
+            notes.forEach(renderNote);
+        }
+
+        // --- SEQUENCER LOOP ---
+        function sequencerLoop(time) {
+            // Draw Playhead
+            const step = Math.round(Tone.Transport.seconds * (Tone.Transport.bpm.value / 60) * 4);
+            const currentStep = step % NUM_COLS;
+            
+            Tone.Draw.schedule(() => {
+                const px = currentStep * CELL_WIDTH;
+                playhead.style.transform = `translateX(${px}px)`;
+                
+                // Auto-scroll
+                const containerCenter = gridContainer.clientWidth / 2;
+                if(px > gridContainer.scrollLeft + gridContainer.clientWidth - 100) {
+                    gridContainer.scrollLeft = px - 100;
+                } else if(px < gridContainer.scrollLeft) {
+                    gridContainer.scrollLeft = px - 100;
+                }
+            }, time);
+
+            // Find Notes
+            const activeNotes = notes.filter(n => n.start === currentStep);
+            
+            activeNotes.forEach(n => {
+                const pitch = Tone.Frequency(n.midi, "midi").toNote();
+                // 10ms gap between notes to ensure re-trigger works for repeated notes
+                const duration = n.duration * Tone.Time("16n").toSeconds() - 0.01; 
+
+                sampler.triggerAttackRelease(pitch, duration, time, 0.8 + Math.random()*0.2);
+                
+                Tone.Draw.schedule(() => {
+                    const el = document.getElementById(`note-${n.id}`);
+                    if(el) {
+                        el.classList.add('playing');
+                        setTimeout(() => el.classList.remove('playing'), duration * 1000);
+                    }
+                    highlightKey(n.midi);
+                    visualizeNote(n.midi, 1.2);
+                }, time);
+            });
         }
 
         function highlightKey(midi) {
             const key = Array.from(document.querySelectorAll('.key')).find(k => parseInt(k.dataset.midi) === midi);
             if(key) {
                 key.classList.add('active');
-                setTimeout(() => key.classList.remove('active'), 200);
+                setTimeout(() => key.classList.remove('active'), 150);
             }
         }
 
-        // The Transport Loop
-        function repeat(time) {
-            // Calculate current 16th step index
-            const step = Math.round(Tone.Transport.seconds * (Tone.Transport.bpm.value / 60) * 4);
-            const currentStep = step % NUM_COLS;
-
-            // Draw Playhead
-            Tone.Draw.schedule(() => {
-                const x = currentStep * CELL_WIDTH;
-                playhead.style.transform = `translateX(${x}px)`;
-                
-                // Auto Scroll if playhead goes off screen
-                const viewLeft = gridContainer.scrollLeft;
-                const viewWidth = gridContainer.clientWidth;
-                if(x > viewLeft + viewWidth - 100) {
-                    gridContainer.scrollLeft = x - 100;
-                } else if(x < viewLeft) {
-                    gridContainer.scrollLeft = x - 100;
-                }
-            }, time);
-
-            // Trigger Notes
-            const notesToPlay = notes.filter(n => n.start === currentStep);
-            
-            notesToPlay.forEach(n => {
-                const pitch = midiToPitch(n.midi);
-                // Reduce duration slightly to allow "breathing room" (gap logic)
-                const durationSec = Tone.Time("16n").toSeconds() * n.duration * 0.9; 
-                
-                sampler.triggerAttackRelease(pitch, durationSec, time);
-                
-                // Visual Sync
-                Tone.Draw.schedule(() => {
-                    const el = document.getElementById(`note-${n.id}`);
-                    if(el) {
-                        el.classList.add('playing');
-                        setTimeout(() => el.classList.remove('playing'), durationSec * 1000);
-                    }
-                    highlightKey(n.midi);
-                    triggerVisualizer(pitch, 0.5 + (n.midi/100)); // Higher pitch = brighter/diff color logic
-                }, time);
-            });
-        }
-
-        // --- CONTROLS JS ---
-        document.getElementById('btn-play').addEventListener('click', () => {
-            ensureAudio();
-            Tone.Transport.start();
+        // --- CONTROLS LOGIC ---
+        document.addEventListener('keydown', (e) => {
+            if(e.code === 'Space') {
+                e.preventDefault();
+                togglePlay();
+            }
+            if((e.key === 'Delete' || e.key === 'Backspace') && selectedNoteIds.size > 0) {
+                const ids = Array.from(selectedNoteIds);
+                ids.forEach(deleteNote);
+            }
         });
+
+        const btnPlay = document.getElementById('btn-play');
+        function togglePlay() {
+            if(Tone.Transport.state === 'started') {
+                Tone.Transport.pause();
+                btnPlay.innerHTML = '▶ Play';
+            } else {
+                if(!audioContextReady) startApp();
+                Tone.Transport.start();
+                btnPlay.innerHTML = '⏸ Pause';
+            }
+        }
+        btnPlay.addEventListener('click', togglePlay);
+
         document.getElementById('btn-stop').addEventListener('click', () => {
             Tone.Transport.stop();
-            // Reset playhead visually
+            btnPlay.innerHTML = '▶ Play';
             playhead.style.transform = `translateX(0px)`;
         });
-        document.getElementById('btn-loop').addEventListener('click', (e) => {
-            e.target.classList.toggle('active');
-            if(e.target.classList.contains('active')) {
-                Tone.Transport.setLoopPoints(0, "8m"); // 8 bars
-                Tone.Transport.loop = true;
-            } else {
-                Tone.Transport.loop = false;
+
+        document.getElementById('btn-clear').addEventListener('click', () => {
+            if(confirm("Clear all notes?")) {
+                notes = [];
+                selectedNoteIds.clear();
+                document.querySelectorAll('.note').forEach(n => n.remove());
             }
         });
-        document.getElementById('btn-clear').addEventListener('click', clearAll);
         
         document.getElementById('bpm-slider').addEventListener('input', (e) => {
-            const val = e.target.value;
-            Tone.Transport.bpm.value = val;
-            document.getElementById('bpm-val').innerText = val;
+            Tone.Transport.bpm.value = e.target.value;
+            document.getElementById('bpm-val').innerText = e.target.value;
         });
 
         document.getElementById('vol-slider').addEventListener('input', (e) => {
             Tone.Destination.volume.value = e.target.value;
         });
 
-        async function ensureAudio() {
-            if(!audioContextStarted) {
-                await Tone.start();
-                audioContextStarted = true;
+        document.getElementById('btn-loop').addEventListener('click', (e) => {
+            e.target.classList.toggle('active');
+            Tone.Transport.loop = e.target.classList.contains('active');
+            Tone.Transport.setLoopPoints(0, "8m");
+        });
+
+        // --- SONG LIBRARY (Accurate Data) ---
+        const songs = {
+            tetris: [
+                [76,0,4],[71,4,2],[72,6,2],[74,8,4],[72,12,2],[71,14,2],
+                [69,16,4],[69,20,2],[72,22,2],[76,24,4],[74,28,2],[72,30,2],
+                [71,32,4],[71,36,2],[72,38,2],[74,40,4],[76,44,4],[72,48,4],[69,52,4],[69,56,4], // End phrase 1
+                [74,64,4],[77,68,2],[81,70,4],[79,74,2],[77,76,2],[76,80,6],[72,86,2],[76,88,4],
+                [74,92,2],[72,94,2],[71,96,4],[71,100,2],[72,102,2],[74,104,4],[76,108,4],[72,112,4],[69,116,4],[69,120,4] // Bass
+            ],
+            mario: [
+                [76,0,2],[76,3,2],[76,6,2],[72,8,2],[76,10,2],[79,12,4],[67,20,4], // Intro
+                [72,24,3],[67,30,3],[64,36,3],[69,42,2],[71,44,2],[70,46,2],[69,47,2], // Theme
+                [67,50,2],[76,52,2],[79,54,2],[81,56,2],[77,58,2],[79,60,2],[76,64,2]
+            ],
+            zelda: [
+                [71,0,6],[74,6,2],[69,8,12],[67,20,2],[69,22,2],[71,24,6],[74,30,2],[69,32,16] // Lullaby
+            ],
+            gravity: [
+                [65,0,2],[67,2,2],[69,4,2],[65,6,2],[67,8,2],[69,10,2], // Arps
+                [65,12,2],[67,14,2],[69,16,2],[65,18,2],[67,20,2],[69,22,2],
+                [64,24,2],[67,26,2],[69,28,2],[64,30,2],[67,32,2],[69,34,2],
+                [81,36,8],[77,44,8],[84,52,8],[81,60,8] // Melody
+            ],
+            imperial: [
+                [55,0,4],[55,4,4],[55,8,4],[51,12,3],[58,15,1],[55,16,4],[51,20,3],[58,23,1],[55,24,8],
+                [62,32,4],[62,36,4],[62,40,4],[63,44,3],[58,47,1],[54,48,4],[51,52,3],[58,55,1],[55,56,8]
+            ],
+            entchen: [
+                [60,0,4],[62,4,4],[64,8,4],[65,12,4],[67,16,8],[67,24,8], // C D E F G G
+                [69,32,4],[69,36,4],[69,40,4],[69,44,4],[67,48,16], // A A A A G
+                [69,64,4],[69,68,4],[69,72,4],[69,76,4],[67,80,16],
+                [65,96,4],[65,100,4],[65,104,4],[65,108,4],[64,112,8],[64,120,8],[60,128,8]
+            ]
+        };
+
+        document.getElementById('song-select').addEventListener('change', (e) => {
+            const key = e.target.value;
+            if(songs[key]) {
+                // Clear
+                notes = [];
+                selectedNoteIds.clear();
+                document.querySelectorAll('.note').forEach(n => n.remove());
+                
+                // Load
+                songs[key].forEach(d => {
+                    const newNote = {
+                        id: ++noteCounter,
+                        midi: d[0],
+                        start: d[1],
+                        duration: d[2]
+                    };
+                    notes.push(newNote);
+                    renderNote(newNote);
+                });
+                
+                // Reset View
+                playhead.style.transform = 'translateX(0)';
+                Tone.Transport.stop();
+                btnPlay.innerHTML = '▶ Play';
+                gridContainer.scrollLeft = 0;
             }
-        }
+            e.target.value = ""; // Reset select
+        });
 
-        // Prevent Context Menu on grid
-        gridContent.addEventListener('contextmenu', e => e.preventDefault());
-
-        // --- THREE.JS VISUALIZER ---
+        // --- VISUALIZER ENGINE (Three.js) ---
         let scene, camera, renderer, composer;
-        let particles, particleGeo, particleMat;
-        let centralOrb;
-        const colorPalette = new THREE.Color();
+        let particleSystem, particleGeo;
+        let uniforms;
 
         function initVisualizer() {
             const container = document.getElementById('visualizer-container');
             
             scene = new THREE.Scene();
-            scene.fog = new THREE.FogExp2(0x050505, 0.002);
-
-            camera = new THREE.PerspectiveCamera(75, container.offsetWidth / container.offsetHeight, 0.1, 1000);
-            camera.position.z = 50;
+            camera = new THREE.PerspectiveCamera(60, container.offsetWidth / container.offsetHeight, 0.1, 1000);
+            camera.position.z = 40;
+            camera.position.y = 10;
+            camera.lookAt(0,0,0);
 
             renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
             renderer.setSize(container.offsetWidth, container.offsetHeight);
             renderer.setPixelRatio(window.devicePixelRatio);
             container.appendChild(renderer.domElement);
 
-            // Post Processing (Bloom)
-            const renderScene = new RenderPass(scene, camera);
-            const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
-            bloomPass.threshold = 0;
-            bloomPass.strength = 1.8;
-            bloomPass.radius = 0.5;
-
+            // Bloom
+            const renderPass = new RenderPass(scene, camera);
+            // Higher strength for "More Glow"
+            const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 2.5, 0.5, 0.9);
             composer = new EffectComposer(renderer);
-            composer.addPass(renderScene);
+            composer.addPass(renderPass);
             composer.addPass(bloomPass);
 
             // Particles
-            particleGeo = new THREE.BufferGeometry();
-            const count = 2000;
-            const posArray = new Float32Array(count * 3);
-            const velArray = new Float32Array(count * 3); // Velocity for expansion
+            const count = 5000;
+            const positions = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const speeds = new Float32Array(count);
             
-            for(let i=0; i<count*3; i++) {
-                posArray[i] = (Math.random() - 0.5) * 100;
-                velArray[i] = 0; 
+            for(let i=0; i<count; i++) {
+                positions[i*3] = (Math.random() - 0.5) * 150; // x
+                positions[i*3+1] = (Math.random() - 0.5) * 20; // y
+                positions[i*3+2] = (Math.random() - 0.5) * 100; // z
+                sizes[i] = Math.random();
+                speeds[i] = Math.random() * 0.2;
             }
-            
-            particleGeo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
-            particleGeo.setAttribute('velocity', new THREE.BufferAttribute(velArray, 3));
 
-            particleMat = new THREE.PointsMaterial({
-                size: 0.5,
-                color: 0x00f3ff,
+            particleGeo = new THREE.BufferGeometry();
+            particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            particleGeo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+            particleGeo.setAttribute('speed', new THREE.BufferAttribute(speeds, 1));
+
+            // Shader Material for cool effects
+            const material = new THREE.ShaderMaterial({
+                uniforms: {
+                    time: { value: 0 },
+                    color: { value: new THREE.Color(0x00f3ff) },
+                    beat: { value: 0 }
+                },
+                vertexShader: `
+                    attribute float size;
+                    attribute float speed;
+                    varying float vOpacity;
+                    uniform float time;
+                    uniform float beat;
+                    void main() {
+                        vec3 pos = position;
+                        // Wave effect
+                        pos.y += sin(pos.x * 0.1 + time) * 2.0;
+                        pos.y += beat * sin(pos.z * 0.2) * 5.0; // Beat kick
+                        
+                        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                        gl_PointSize = size * (200.0 / -mvPosition.z) * (1.0 + beat);
+                        gl_Position = projectionMatrix * mvPosition;
+                        vOpacity = 0.6 + beat * 0.4;
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 color;
+                    varying float vOpacity;
+                    void main() {
+                        // Circular particle
+                        float r = distance(gl_PointCoord, vec2(0.5));
+                        if(r > 0.5) discard;
+                        float glow = 1.0 - (r * 2.0);
+                        gl_FragColor = vec4(color, vOpacity * glow);
+                    }
+                `,
                 transparent: true,
-                opacity: 0.8,
+                depthWrite: false,
                 blending: THREE.AdditiveBlending
             });
+            
+            uniforms = material.uniforms;
+            particleSystem = new THREE.Points(particleGeo, material);
+            scene.add(particleSystem);
 
-            particles = new THREE.Points(particleGeo, particleMat);
-            scene.add(particles);
+            // Add a floor grid
+            const gridHelper = new THREE.GridHelper(200, 50, 0x333333, 0x111111);
+            gridHelper.position.y = -10;
+            scene.add(gridHelper);
 
-            // Central Orb
-            const orbGeo = new THREE.IcosahedronGeometry(4, 2);
-            const orbMat = new THREE.MeshBasicMaterial({ 
-                color: 0xffffff, 
-                wireframe: true,
-                transparent: true,
-                opacity: 0.3
-            });
-            centralOrb = new THREE.Mesh(orbGeo, orbMat);
-            scene.add(centralOrb);
-
-            animateVisualizer();
+            animate();
             
             window.addEventListener('resize', () => {
                 camera.aspect = container.offsetWidth / container.offsetHeight;
@@ -662,137 +940,41 @@
             });
         }
 
-        function animateVisualizer() {
-            requestAnimationFrame(animateVisualizer);
-            
+        let beatIntensity = 0;
+        let targetColor = new THREE.Color(0x00f3ff);
+
+        function animate() {
+            requestAnimationFrame(animate);
             const time = Date.now() * 0.001;
             
-            // Idle movement
-            centralOrb.rotation.x += 0.01;
-            centralOrb.rotation.y += 0.01;
-            particles.rotation.y = -time * 0.1;
-
-            // Particle Physics (Explosion damping)
-            const positions = particleGeo.attributes.position.array;
-            const vels = particleGeo.attributes.velocity.array;
-
-            for(let i=0; i<vels.length; i+=3) {
-                // Apply velocity
-                positions[i] += vels[i];
-                positions[i+1] += vels[i+1];
-                positions[i+2] += vels[i+2];
-
-                // Pull back to center (gravity)
-                positions[i] -= positions[i] * 0.02;
-                positions[i+1] -= positions[i+1] * 0.02;
-                positions[i+2] -= positions[i+2] * 0.02;
-
-                // Damping
-                vels[i] *= 0.95;
-                vels[i+1] *= 0.95;
-                vels[i+2] *= 0.95;
-            }
-            particleGeo.attributes.position.needsUpdate = true;
+            uniforms.time.value = time;
             
-            // Scale orb based on activity
-            centralOrb.scale.lerp(new THREE.Vector3(1,1,1), 0.1);
+            // Decay beat
+            beatIntensity *= 0.92;
+            uniforms.beat.value = beatIntensity;
+
+            // Color drift
+            uniforms.color.value.lerp(targetColor, 0.05);
+
+            // Gentle rotation
+            particleSystem.rotation.y = time * 0.05;
 
             composer.render();
         }
 
-        function triggerVisualizer(pitch, velocity) {
-            // Change color
-            const hue = Math.random(); // Or map pitch to hue
-            colorPalette.setHSL(hue, 1, 0.5);
-            particleMat.color.lerp(colorPalette, 0.5);
-            centralOrb.material.color.lerp(colorPalette, 0.5);
-
-            // Bump Orb
-            centralOrb.scale.set(1.5, 1.5, 1.5);
-
-            // Explode particles
-            const vels = particleGeo.attributes.velocity.array;
-            for(let i=0; i < vels.length; i++) {
-                if(Math.random() > 0.8) { // Only some particles
-                   vels[i] = (Math.random() - 0.5) * 2 * velocity;
-                }
-            }
+        function visualizeNote(midi, velocity) {
+            // Kick the visualizer
+            beatIntensity = 1.0; // Max kick
+            
+            // Color based on pitch (Rainbow)
+            const hue = (midi - MIN_NOTE) / (MAX_NOTE - MIN_NOTE);
+            targetColor.setHSL(hue, 1.0, 0.6);
         }
 
-        // --- PRESET SONGS DATA ---
-        // Helper to convert simple format to grid data
-        // Format: "NoteOctave:Duration(16ths), ..." (Duration 4 = quarter note)
-        const songs = {
-            tetris: "E5:4,B4:2,C5:2,D5:4,C5:2,B4:2,A4:4,A4:2,C5:2,E5:4,D5:2,C5:2,B4:4,B4:2,C5:2,D5:4,E5:4,C5:4,A4:4,A4:4",
-            mario: "E5:2,E5:2,E5:4,C5:2,E5:4,G5:8,G4:8,C5:4,G4:4,E4:4,A4:4,B4:4,Bb4:2,A4:4",
-            simpsons: "C4:4,E4:6,F#4:2,A4:4,G4:4,E4:4,C4:4,G3:2,F#3:2,F#3:2,F#3:2,G3:4",
-            imperial: "G4:4,G4:4,G4:4,Eb4:3,Bb4:1,G4:4,Eb4:3,Bb4:1,G4:8,D5:4,D5:4,D5:4,Eb5:3,Bb4:1,Gb4:4,Eb4:3,Bb4:1,G4:8",
-            zelda: "B4:6,D5:2,A4:12,G4:2,A4:2,B4:6,D5:2,A4:12",
-            hedwig: "B4:2,E5:3,G5:1,F#5:2,E5:4,B5:2,A5:6,F#5:6,E5:3,G5:1,F#5:2,D#5:4,F5:2,B4:8"
-        };
-
-        function loadSong(key) {
-            clearAll();
-            Tone.Transport.stop();
-            playhead.style.transform = `translateX(0px)`;
-            
-            const data = songs[key];
-            if(!data) return;
-
-            let currentStep = 0;
-            const items = data.split(',');
-            
-            items.forEach(item => {
-                const [note, durStr] = item.split(':');
-                const duration = parseInt(durStr);
-                const midi = Tone.Frequency(note).toMidi();
-                
-                const newNote = {
-                    id: ++noteCounter,
-                    midi: midi,
-                    start: currentStep,
-                    duration: duration
-                };
-                notes.push(newNote);
-                addNoteToDOM(newNote);
-                
-                currentStep += duration;
-            });
-            
-            // Scroll to start
-            gridContainer.scrollLeft = 0;
-        }
-
-        document.getElementById('song-select').addEventListener('change', (e) => {
-            loadSong(e.target.value);
-            // reset select to default? no, keep it
-        });
-
-        // --- INIT ---
-        window.addEventListener('load', () => {
-            createGrid();
-            initVisualizer();
-            initAudio();
-            
-            // Sync vertical scroll of keys and grid
-            gridContainer.addEventListener('scroll', () => {
-                pianoKeysContainer.style.top = `-${gridContainer.scrollTop}px`;
-                // Wait, pianoKeysContainer is inside Sequencer Area, grid-container is scrollable.
-                // We need to keep piano keys sticky vertically but NOT scroll horizontally.
-                // Actually, cleaner way:
-                // Grid container scrolls X and Y.
-                // Keys scroll Y via JS sync.
-                pianoKeysContainer.scrollTop = gridContainer.scrollTop; 
-            });
-            // Better Sync approach
-            gridContainer.addEventListener('scroll', (e) => {
-                 pianoKeysContainer.style.transform = `translateY(${-gridContainer.scrollTop}px)`;
-            });
-            
-            // Scroll to middle C roughly (vertical center)
-            const middleC = (MAX_NOTE - 60) * ROW_HEIGHT;
-            gridContainer.scrollTop = middleC - 200;
-        });
+        // --- BOOTSTRAP ---
+        createGrid();
+        initVisualizer();
+        initAudio();
 
     </script>
 </body>
